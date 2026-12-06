@@ -1,6 +1,6 @@
 {
   "name": "@saintsluis/spec-drift",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Catch drift between your specs and your code. Finds rules with no code, no tests, and PRs that change one without the other.",
   "keywords": [
     "spec",
