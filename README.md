@@ -2,6 +2,8 @@
 
 **Your spec says one thing. Your code does another. Nobody noticed.**
 
+![spec-drift catching a pull request that changes the spec without the code](assets/demo.gif)
+
 `spec-drift` reads the rules in your spec (`BR-01`, `FR-001`, OpenSpec requirements…), finds the code and tests that reference them, and on every pull request tells you when the two drift apart.
 
 A small online shop. Its spec says orders over $50 ship free, returns are accepted for 30 days, and so on. Then a pull request changes the spec to "$75" without touching the code, shortens the return window in code to 14 days without touching the spec, and references a rule nobody wrote:
