@@ -2,11 +2,13 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { check, loadConfig } from './check.js';
+import { pull } from './pull.js';
 import { json, markdown, text } from './report.js';
 
 const HELP = `spec-drift — catch drift between your specs and your code
 
 Usage: spec-drift [options]
+       spec-drift pull [options]   Copy Google Docs listed under "pull" in the config into the repo
 
   -b, --base <ref>      Also check drift against a git ref (e.g. origin/main)
   -f, --format <fmt>    text (default) | markdown | json
@@ -17,7 +19,8 @@ Usage: spec-drift [options]
 Exit codes: 0 ok · 1 findings in a "failOn" category · 2 error`;
 
 try {
-  const { values } = parseArgs({
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
     options: {
       base: { type: 'string', short: 'b' },
       format: { type: 'string', short: 'f', default: 'text' },
@@ -32,6 +35,11 @@ try {
   }
   const root = resolve(values.cwd!);
   const cfg = loadConfig(root, values.config && resolve(values.config));
+  if (positionals[0] === 'pull') {
+    for (const p of await pull(root, cfg.pull ?? {})) console.log(`pulled ${p}`);
+    process.exit(0);
+  }
+  if (positionals.length) throw new Error(`unknown command: ${positionals[0]}`);
   const result = check(root, cfg, values.base);
   const render = { text: () => text(result, cfg), markdown: () => markdown(result, cfg), json: () => json(result) }[values.format!];
   if (!render) throw new Error(`unknown format: ${values.format}`);

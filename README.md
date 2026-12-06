@@ -72,6 +72,19 @@ test('BR-03: codes cannot be combined', ...)
 
 Only prefixes your specs actually use count, so `SHA-256` or `UTF-8` in code are never "orphans". A reference "owns" the 30 lines below it. That is how a code change is tied to a rule.
 
+### OpenSpec: no tags needed
+
+OpenSpec projects work without tagging anything. Every change folder in `openspec/changes/` (archived ones included) has delta specs that name the requirements it touches. Its `tasks.md`, `proposal.md` and `design.md` usually name the files it edits:
+
+```md
+## ADDED Requirements                      ← changes/archive/2025-08-13-add-archive-command/specs/cli-archive/spec.md
+### Requirement: Task Completion Check
+
+- [x] 1.1 Create `src/core/archive.ts`     ← tasks.md
+```
+
+spec-drift links each requirement to every existing file its changes mention. On the OpenSpec repo itself, that takes coverage from 0% to 76% of its 333 requirements with no tags at all. A reworded requirement whose files did not change is flagged as spec drift. Linked files are whole files, so they do not trigger code drift. Tags still work and are more precise.
+
 ## Use it in CI
 
 ```yaml
@@ -88,6 +101,28 @@ jobs:
 ```
 
 It posts a report on the PR (and updates it on each push) and fails the job on any `failOn` finding. Any other CI works too: `npx @saintsluis/spec-drift --base origin/main --format markdown`.
+
+## Specs in Google Docs
+
+Your rules don't have to live in the repo. List the docs under `pull` in `spec-drift.json`:
+
+```json
+{ "pull": { "docs/rules.md": "https://docs.google.com/document/d/1AbC.../edit" } }
+```
+
+`npx @saintsluis/spec-drift pull` exports each doc as markdown into that path. Commit the file. From then on, every edit to the doc shows up as a diff in the pull request, and spec-drift checks it like any other spec.
+
+- **Docs shared as "anyone with the link"** need no setup.
+- **Private docs** need either a service account key (create one in Google Cloud, share the doc with its email, point `GOOGLE_APPLICATION_CREDENTIALS` at the key file) or any access token in `GOOGLE_ACCESS_TOKEN`, for example `gcloud auth print-access-token`.
+
+In CI, set `pull: true` on the action. It pulls the docs before checking, so a doc edited since the last commit is compared against the committed copy:
+
+```yaml
+      - uses: SaintsLuis/spec-drift@v0
+        with: { pull: true }
+        env:  # private docs only
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/key.json
+```
 
 ## Config
 
@@ -112,6 +147,7 @@ Optional `spec-drift.json` at the repo root:
 | `idPattern` | `[A-Z][A-Z0-9]*-\d+` |
 | `ignore` | none. Rules whose text matches are not required to have code (e.g. pending or rejected rules) |
 | `failOn` | `["orphan", "spec-drift"]` |
+| `pull` | none. Repo path → Google Doc URL, fetched by `spec-drift pull` |
 
 `.gitignore` is respected for code. Spec files are read even if ignored.
 
@@ -119,6 +155,7 @@ Optional `spec-drift.json` at the repo root:
 
 ```text
 spec-drift [--base <ref>] [--format text|markdown|json] [--config <file>] [--cwd <dir>]
+spec-drift pull     # copy the Google Docs listed under "pull" into the repo
 ```
 
 Exit codes: `0` ok · `1` findings in a `failOn` category · `2` error. Uncommitted changes count, so you can run it locally before pushing.
@@ -126,7 +163,9 @@ Exit codes: `0` ok · `1` findings in a `failOn` category · `2` error. Uncommit
 ## Roadmap
 
 - [ ] AI check (bring your own key): "does this function actually do what BR-38 says?"
-- [ ] Link OpenSpec requirements to code without manual tags
+- [x] Link OpenSpec requirements to code without manual tags
+- [ ] The same for Spec Kit (`specs/*/tasks.md`)
+- [ ] `pull` from Notion and Confluence
 - [ ] Function-level ownership instead of the 30-line window
 
 ## License

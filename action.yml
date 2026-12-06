@@ -9,6 +9,9 @@ inputs:
   comment:
     description: Post (or update) a pull request comment with the report.
     default: 'true'
+  pull:
+    description: Run `spec-drift pull` first, to fetch specs kept in Google Docs.
+    default: 'false'
   version:
     description: spec-drift version from npm.
     default: latest
@@ -22,8 +25,10 @@ runs:
       env:
         BASE: ${{ inputs.base }}
         VERSION: ${{ inputs.version }}
+        PULL: ${{ inputs.pull }}
       run: |
         set +e
+        if [ "$PULL" = "true" ]; then npx --yes "@saintsluis/spec-drift@$VERSION" pull || exit 2; fi
         npx --yes "@saintsluis/spec-drift@$VERSION" --base "$BASE" --format markdown > "$RUNNER_TEMP/spec-drift.md"
         echo "SPEC_DRIFT_EXIT=$?" >> "$GITHUB_ENV"
         cat "$RUNNER_TEMP/spec-drift.md" >> "$GITHUB_STEP_SUMMARY"
