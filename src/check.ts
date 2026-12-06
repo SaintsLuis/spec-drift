@@ -19,6 +19,8 @@ export interface Config {
   ignore?: string;
   /** Categories that make the run exit with code 1. */
   failOn: Category[];
+  /** Specs kept outside the repo: repo path -> Google Doc URL, fetched by `spec-drift pull`. */
+  pull?: Record<string, string>;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -32,7 +34,11 @@ export const DEFAULT_CONFIG: Config = {
 /** Binary-ish or generated files never hold references worth reporting. */
 const SKIP = matcher(['**/*.{png,jpg,jpeg,gif,webp,ico,pdf,zip,gz,woff,woff2,ttf,lock,min.js,map}', '**/package-lock.json', '**/*.md']);
 
-export interface Ref { key: string; id: string; file: string; line: number; test: boolean }
+export interface Ref {
+  key: string; id: string; file: string; line: number; test: boolean;
+  /** Set when the link comes from an OpenSpec change folder rather than an id written in the file. */
+  via?: string;
+}
 
 export interface Finding { category: Category; key: string; message: string; file?: string; line?: number }
 
@@ -117,6 +123,34 @@ function findRefs(root: string, files: string[], rules: Rule[], cfg: Config): Re
   return refs;
 }
 
+/**
+ * OpenSpec links requirements to code without tags: a change folder (`openspec/changes/<name>/`, archived or not)
+ * holds delta specs naming the requirements it touches, and its tasks/proposal/design usually name the files it edits.
+ * Every requirement in the change is linked to every existing code file the change mentions.
+ */
+function openspecLinks(root: string, all: string[], codeFiles: Set<string>, cfg: Config): Ref[] {
+  const isTest = matcher(cfg.tests);
+  const pathRe = /[\w.@-]+(?:\/[\w.@-]+)+\.\w+/g;
+  const changes = new Map<string, string[]>();
+  for (const f of all) {
+    const m = /^((?:.*\/)?openspec\/changes\/(?:archive\/)?[^/]+)\/specs\/[^/]+\/spec\.md$/.exec(f);
+    if (m) changes.set(m[1], [...(changes.get(m[1]) ?? []), f]);
+  }
+  const refs: Ref[] = [];
+  for (const [dir, deltas] of changes) {
+    const files = new Set<string>();
+    for (const doc of ['tasks.md', 'proposal.md', 'design.md']) {
+      let text: string;
+      try { text = readFileSync(join(root, dir, doc), 'utf8'); } catch { continue; }
+      for (const p of text.matchAll(pathRe)) if (codeFiles.has(p[0])) files.add(p[0]);
+    }
+    if (!files.size) continue;
+    const keys = new Set(deltas.flatMap((d) => parseRules(d, readFileSync(join(root, d), 'utf8'), cfg.idPattern).map((r) => r.key)));
+    for (const key of keys) for (const file of files) refs.push({ key, id: key, file, line: 1, test: isTest(file), via: dir });
+  }
+  return refs;
+}
+
 /** Changed line numbers (new side) per file, from a zero-context diff against `base`. */
 function changedLines(root: string, base: string): Map<string, Set<number> | 'all'> {
   const out = new Map<string, Set<number> | 'all'>();
@@ -151,10 +185,13 @@ export function check(root: string, cfg: Config, baseRef?: string): Result {
 
   const specs = specFiles.map((path) => ({ path, content: readFileSync(join(root, path), 'utf8') }));
   const { rules, dups } = collectRules(specs, cfg);
-  const refs = findRefs(root, codeFiles, rules, cfg);
+  const byKey = new Map(rules.map((r) => [r.key, r]));
+  const written = findRefs(root, codeFiles, rules, cfg);
+  // A requirement a change once named may since have been renamed or removed: only link live ones.
+  const linked = openspecLinks(root, all, new Set(codeFiles), cfg).filter((x) => byKey.has(x.key) && !written.some((w) => w.key === x.key && w.file === x.file));
+  const refs = [...written, ...linked];
   const ignore = cfg.ignore ? new RegExp(cfg.ignore) : null;
   const findings: Finding[] = [];
-  const byKey = new Map(rules.map((r) => [r.key, r]));
   const refsOf = (key: string) => refs.filter((r) => r.key === key);
 
   for (const d of dups) {
@@ -206,7 +243,8 @@ export function check(root: string, cfg: Config, baseRef?: string): Result {
         if (missing.length) findings.push({ category: 'spec-drift', key: r.key, file: r.file, line: r.line, message: `${r.id} was reworded but its ${missing.join(' and ')} did not change` });
       }
       if (old && old.hash === r.hash) {
-        const hit = own.find((x) => !x.test && touched(x));
+        // ponytail: linked refs own a whole file, so any edit would flag every requirement linked to it; skipped for code-drift.
+        const hit = own.find((x) => !x.test && !x.via && touched(x));
         if (hit) findings.push({ category: 'code-drift', key: r.key, file: hit.file, line: hit.line, message: `code for ${r.id} changed but the rule text did not (still accurate?)` });
       }
     }

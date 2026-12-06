@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { check, DEFAULT_CONFIG } from '../src/check.js';
 import { globToRegExp, parseRules } from '../src/parse.js';
+import { docId, unescape } from '../src/pull.js';
 
 test('glob', () => {
   assert.ok(globToRegExp('docs/**/*.md').test('docs/a/b/c.md'));
@@ -111,4 +112,39 @@ test('drift: an edit far from any reference is not attributed to a rule', () => 
   r.write({ 'src/orders.ts': CODE.replace('const x40 = 40;', 'const x40 = 41;') });
   const res = check(r.dir, DEFAULT_CONFIG, 'HEAD'); // uncommitted changes count too
   assert.deepEqual(res.findings.filter((f) => f.category.endsWith('drift')), []);
+});
+
+test('OpenSpec: change folders link requirements to the files their tasks name, no tags needed', () => {
+  const spec = '## Requirements\n### Requirement: Task Check\nThe command SHALL check tasks.\n### Requirement: Undocumented\nNo change names files for this.\n';
+  const r = repo({
+    'openspec/specs/cli-archive/spec.md': spec,
+    'openspec/changes/archive/2025-01-01-add-archive/specs/cli-archive/spec.md': '## ADDED Requirements\n### Requirement: Task Check\nx\n### Requirement: Since Removed\ny\n',
+    'openspec/changes/archive/2025-01-01-add-archive/tasks.md': '- [x] Create `src/archive.ts`\n- [x] Test in test/archive.test.ts\n- [x] Mentions src/missing.ts too\n',
+    'src/archive.ts': 'export const archive = 1;\n',
+    'test/archive.test.ts': 'archive\n',
+  });
+  const res = check(r.dir, DEFAULT_CONFIG);
+  const by = (c: string) => res.findings.filter((f) => f.category === c).map((f) => f.key);
+  assert.deepEqual(by('unimplemented'), ['cli-archive/undocumented']);
+  assert.deepEqual(by('untested'), []);
+  assert.deepEqual(by('orphan'), []); // "Since Removed" is no longer in the specs: not linked, not an orphan
+
+  r.write({ 'openspec/specs/cli-archive/spec.md': spec.replace('check tasks.', 'check tasks and skip drafts.'), 'src/other.ts': '1' });
+  r.commit();
+  const drift = check(r.dir, DEFAULT_CONFIG, 'HEAD~1').findings.filter((f) => f.category.endsWith('drift'));
+  assert.deepEqual(drift.map((f) => `${f.category}:${f.key}`), ['spec-drift:cli-archive/task-check']);
+
+  r.write({ 'src/archive.ts': 'export const archive = 2;\n' });
+  assert.deepEqual(check(r.dir, DEFAULT_CONFIG, 'HEAD').findings.filter((f) => f.category === 'code-drift'), []); // whole-file links skip code-drift
+});
+
+test('pull: Google Doc ids and markdown escapes from the export', () => {
+  assert.equal(docId('https://docs.google.com/document/d/1mffMF9FaUJ3WwRmKNJGMBxfnxA4SmOFG2oQ7CcToUMw/edit?tab=t.0'), '1mffMF9FaUJ3WwRmKNJGMBxfnxA4SmOFG2oQ7CcToUMw');
+  assert.equal(docId('https://example.com/x'), null);
+  // What Google's export looks like: escaped punctuation; `\|` inside a cell must survive.
+  const md = unescape(String.raw`| **BR\-01** | Free shipping over $50\! \| no codes |
+\- BR\-02: Returns within 30 days\.`);
+  assert.equal(md, String.raw`| **BR-01** | Free shipping over $50! \| no codes |
+- BR-02: Returns within 30 days.`);
+  assert.deepEqual(parseRules('docs/rules.md', md, DEFAULT_CONFIG.idPattern).map((r) => r.key), ['BR-1', 'BR-2']);
 });
