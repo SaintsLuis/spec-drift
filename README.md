@@ -121,6 +121,7 @@ Agents write most spec-driven code now. They also leave the spec behind. spec-dr
 
 ```sh
 claude mcp add spec-drift -- npx -y @saintsluis/spec-drift mcp      # Claude Code
+claude mcp add spec-drift -- cmd /c npx -y @saintsluis/spec-drift mcp   # Claude Code on Windows
 ```
 
 ```json
