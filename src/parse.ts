@@ -3,7 +3,10 @@ import { basename, dirname } from 'node:path';
 
 /** A rule defined in a spec file. */
 export interface Rule {
-  /** Canonical key used for matching: `BR-1` for `BR-01`, `capability/slug` for OpenSpec. */
+  /**
+   * Canonical key used for matching: `BR-1` for `BR-01`, `capability/slug` for OpenSpec.
+   * Ids in a `specs/<feature>/` folder are scoped (`001-login/FR-1`): Spec Kit restarts at FR-001 in every feature.
+   */
   key: string;
   /** The id as written in the spec. */
   id: string;
@@ -67,6 +70,7 @@ export function parseRules(file: string, content: string, idPattern: string): Ru
   const headRe = new RegExp(`^(#{1,6})\\s+${ID}\\b\\s*[:.\\-–—]?\\s*(.*)$`);
   const reqRe = /^(#{1,6})\s+Requirement:\s*(.+)$/;
   const capability = basename(dirname(file));
+  const scope = /(?:^|\/)specs\/([^/]+)\//.exec(file)?.[1];
 
   const lines = content.split(/\r?\n/);
   const rules: Rule[] = [];
@@ -104,7 +108,7 @@ export function parseRules(file: string, content: string, idPattern: string): Ru
       text = m[3] + '\n' + sectionBody(i, m[1].length);
     }
     if (!id || text === undefined) continue;
-    rules.push({ key: key ?? canonical(id), id, file, line: i + 1, text: text.trim(), hash: hashText(text), heading });
+    rules.push({ key: key ?? (scope ? `${scope}/${canonical(id)}` : canonical(id)), id, file, line: i + 1, text: text.trim(), hash: hashText(text), heading });
   }
   return rules;
 }

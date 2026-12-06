@@ -36,7 +36,7 @@ test('parses table, list, heading and OpenSpec rules; ignores mentions and code 
     '- **WHEN** y',
   ].join('\n');
   const rules = parseRules('openspec/specs/cli-archive/spec.md', md, DEFAULT_CONFIG.idPattern);
-  assert.deepEqual(rules.map((r) => r.key), ['BR-1', 'FR-1', 'FR-2', 'REQ-7', 'cli-archive/change-selection']);
+  assert.deepEqual(rules.map((r) => r.key), ['cli-archive/BR-1', 'cli-archive/FR-1', 'cli-archive/FR-2', 'cli-archive/REQ-7', 'cli-archive/change-selection']);
   assert.match(rules[1].text, /across two lines/);
   assert.match(rules[4].text, /Scenario/);
   assert.match(rules[3].text, /Change Selection/); // REQ-7 section runs until a heading of the same or higher level
@@ -147,4 +147,24 @@ test('pull: Google Doc ids and markdown escapes from the export', () => {
   assert.equal(md, String.raw`| **BR-01** | Free shipping over $50! \| no codes |
 - BR-02: Returns within 30 days.`);
   assert.deepEqual(parseRules('docs/rules.md', md, DEFAULT_CONFIG.idPattern).map((r) => r.key), ['BR-1', 'BR-2']);
+});
+
+test('Spec Kit: FR ids are scoped per feature, linked through tasks.md, checklists are not duplicates', () => {
+  const r = repo({
+    'specs/001-login/spec.md': '- **FR-001**: Users MUST log in with email\n- **FR-002**: Lock after 5 failed attempts\n',
+    'specs/001-login/tasks.md': '- [X] T001 [US1] Create `src/login.ts`\n- [X] T002 [US1] Test in `tests/login.test.ts`\n',
+    'specs/001-login/checklists/requirements.md': '- FR-001: covered\n',
+    'specs/002-export/spec.md': '- **FR-001**: Users MUST export to CSV\n',
+    'specs/002-export/tasks.md': '- [ ] T001 Create src/export.ts\n',
+    'src/login.ts': '1', 'tests/login.test.ts': '1', 'src/export.ts': '1',
+    'src/audit.ts': '// FR-002: lockout is audited\n// FR-001 is ambiguous: two features define it\n',
+  });
+  const res = check(r.dir, DEFAULT_CONFIG);
+  const by = (c: string) => res.findings.filter((f) => f.category === c).map((f) => f.key);
+  assert.deepEqual(by('duplicate'), []);
+  assert.deepEqual(by('orphan'), []);
+  assert.deepEqual(by('unimplemented'), []);
+  assert.deepEqual(by('untested'), ['002-export/FR-1']);
+  assert.ok(res.refs.some((x) => x.key === '001-login/FR-2' && x.file === 'src/audit.ts')); // unambiguous written id resolves to its feature
+  assert.ok(!res.refs.some((x) => x.file === 'src/audit.ts' && x.key.endsWith('FR-1')));
 });

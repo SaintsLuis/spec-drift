@@ -74,18 +74,27 @@ test('BR-03: codes cannot be combined', ...)
 
 Only prefixes your specs actually use count, so `SHA-256` or `UTF-8` in code are never "orphans". A reference "owns" the 30 lines below it. That is how a code change is tied to a rule.
 
-### OpenSpec: no tags needed
+### OpenSpec and Spec Kit: no tags needed
 
-OpenSpec projects work without tagging anything. Every change folder in `openspec/changes/` (archived ones included) has delta specs that name the requirements it touches. Its `tasks.md`, `proposal.md` and `design.md` usually name the files it edits:
+Projects built with OpenSpec or Spec Kit work without tagging anything. Both tools write one folder per change, and that folder already says which requirements the change is about and which files it edits:
 
 ```md
-## ADDED Requirements                      ← changes/archive/2025-08-13-add-archive-command/specs/cli-archive/spec.md
+## ADDED Requirements                      ← openspec/changes/archive/2025-08-13-add-archive-command/specs/cli-archive/spec.md
 ### Requirement: Task Completion Check
+- [x] 1.1 Create `src/core/archive.ts`     ← tasks.md in the same folder
 
-- [x] 1.1 Create `src/core/archive.ts`     ← tasks.md
+- **FR-003**: A colour MUST be one ...     ← specs/007-vault-api/spec.md (Spec Kit)
+- [X] T002 Create `app/Http/Resources/VaultResource.php`   ← tasks.md in the same folder
 ```
 
-spec-drift links each requirement to every existing file its changes mention. On the OpenSpec repo itself, that takes coverage from 0% to 76% of its 333 requirements with no tags at all. A reworded requirement whose files did not change is flagged as spec drift. Linked files are whole files, so they do not trigger code drift. Tags still work and are more precise.
+spec-drift links each requirement to every existing file its folder's `tasks.md`, `plan.md`, `proposal.md` or `design.md` mentions. A reworded requirement whose files did not change is flagged as spec drift.
+
+| Repo | Requirements | Before (tags only) | Now |
+|---|---|---|---|
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | 333 | 0% with code | 76% with code |
+| [Monica](https://github.com/monicahq/monica) (Spec Kit, 219 features) | 4,274 | 4,214 false "duplicates" | 98% with code, 0 duplicates |
+
+Spec Kit numbers requirements from FR-001 in every feature, so ids in `specs/<feature>/` are scoped to the feature (`007-vault-api/FR-3`). A plain `FR-003` in code counts when only one feature defines it. The links cover a whole change, and so are coarser than tags: every requirement of a Spec Kit feature shares its files. For the same reason they do not trigger code drift. Tags still work and are more precise.
 
 ## Use it in CI
 
@@ -166,7 +175,7 @@ Exit codes: `0` ok · `1` findings in a `failOn` category · `2` error. Uncommit
 
 - [ ] AI check (bring your own key): "does this function actually do what BR-38 says?"
 - [x] Link OpenSpec requirements to code without manual tags
-- [ ] The same for Spec Kit (`specs/*/tasks.md`)
+- [x] The same for Spec Kit
 - [ ] `pull` from Notion and Confluence
 - [ ] Function-level ownership instead of the 30-line window
 

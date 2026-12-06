@@ -89,6 +89,8 @@ function collectRules(files: { path: string; content: string }[], cfg: Config) {
     for (const r of parseRules(f.path, f.content, cfg.idPattern)) {
       const first = seen.get(r.key);
       if (!first) { seen.set(r.key, r); rules.push(r); }
+      // Spec Kit checklists and quickstarts list the feature's FR-xxx again: spec.md is the definition.
+      else if (first.file.endsWith('/spec.md') && !r.file.endsWith('/spec.md') && r.key !== canonical(r.id)) continue;
       else if (r.heading && first.file === r.file) {
         // `#### BR-05: details` under a table row is more text for BR-05, not a second definition.
         first.text += '\n' + r.text;
@@ -102,8 +104,8 @@ function collectRules(files: { path: string; content: string }[], cfg: Config) {
 function findRefs(root: string, files: string[], rules: Rule[], cfg: Config): Ref[] {
   const isTest = matcher(cfg.tests);
   // Only ids whose prefix is used by some rule count, so `SHA-256` or `UTF-8` in code are not "orphans".
-  const prefixes = [...new Set(rules.map((r) => prefixOf(r.key)).filter((p): p is string => !!p))];
-  const literals = rules.filter((r) => !prefixOf(r.key)).map((r) => r.key);
+  const prefixes = [...new Set(rules.map((r) => prefixOf(canonical(r.id))).filter((p): p is string => !!p))];
+  const literals = rules.filter((r) => !prefixOf(canonical(r.id))).map((r) => r.key);
   const parts = [];
   if (prefixes.length) parts.push(`(?<![A-Za-z0-9_-])(?:${prefixes.join('|')})-\\d+(?![0-9])`);
   for (const l of literals) parts.push(l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -124,28 +126,32 @@ function findRefs(root: string, files: string[], rules: Rule[], cfg: Config): Re
 }
 
 /**
- * OpenSpec links requirements to code without tags: a change folder (`openspec/changes/<name>/`, archived or not)
- * holds delta specs naming the requirements it touches, and its tasks/proposal/design usually name the files it edits.
- * Every requirement in the change is linked to every existing code file the change mentions.
+ * Links requirements to code without tags, through the folders spec-driven tools write per change:
+ * - OpenSpec: `openspec/changes/<name>/` (archived or not) holds delta specs naming the requirements it touches.
+ * - Spec Kit: `specs/<feature>/` holds `spec.md` with the feature's FR-xxx requirements.
+ * Their tasks/plan/proposal/design usually name the files they edit. Every requirement of the folder is linked
+ * to every existing code file it mentions.
  */
-function openspecLinks(root: string, all: string[], codeFiles: Set<string>, cfg: Config): Ref[] {
+function folderLinks(root: string, all: string[], codeFiles: Set<string>, cfg: Config): Ref[] {
   const isTest = matcher(cfg.tests);
   const pathRe = /[\w.@-]+(?:\/[\w.@-]+)+\.\w+/g;
-  const changes = new Map<string, string[]>();
+  const folders = new Map<string, string[]>();
+  const add = (dir: string, spec: string) => folders.set(dir, [...(folders.get(dir) ?? []), spec]);
   for (const f of all) {
-    const m = /^((?:.*\/)?openspec\/changes\/(?:archive\/)?[^/]+)\/specs\/[^/]+\/spec\.md$/.exec(f);
-    if (m) changes.set(m[1], [...(changes.get(m[1]) ?? []), f]);
+    const os = /^((?:.*\/)?openspec\/changes\/(?:archive\/)?[^/]+)\/specs\/[^/]+\/spec\.md$/.exec(f);
+    if (os) add(os[1], f);
+    else if (/(?:^|\/)specs\/[^/]+\/spec\.md$/.test(f)) add(f.slice(0, -'/spec.md'.length), f);
   }
   const refs: Ref[] = [];
-  for (const [dir, deltas] of changes) {
+  for (const [dir, specs] of folders) {
     const files = new Set<string>();
-    for (const doc of ['tasks.md', 'proposal.md', 'design.md']) {
+    for (const doc of ['tasks.md', 'plan.md', 'proposal.md', 'design.md']) {
       let text: string;
       try { text = readFileSync(join(root, dir, doc), 'utf8'); } catch { continue; }
       for (const p of text.matchAll(pathRe)) if (codeFiles.has(p[0])) files.add(p[0]);
     }
     if (!files.size) continue;
-    const keys = new Set(deltas.flatMap((d) => parseRules(d, readFileSync(join(root, d), 'utf8'), cfg.idPattern).map((r) => r.key)));
+    const keys = new Set(specs.flatMap((d) => parseRules(d, readFileSync(join(root, d), 'utf8'), cfg.idPattern).map((r) => r.key)));
     for (const key of keys) for (const file of files) refs.push({ key, id: key, file, line: 1, test: isTest(file), via: dir });
   }
   return refs;
@@ -183,16 +189,27 @@ export function check(root: string, cfg: Config, baseRef?: string): Result {
   const specFiles = [...new Set([...all.filter(isSpec), ...ignoredSpecs(root, cfg.specs)])].filter(isSpec);
   const codeFiles = all.filter((f) => !isSpec(f) && !SKIP(f) && isCode(f));
 
-  const specs = specFiles.map((path) => ({ path, content: readFileSync(join(root, path), 'utf8') }));
+  const isSpecMd = (f: string) => (f.endsWith('/spec.md') ? 0 : 1);
+  const specs = specFiles.sort((a, b) => isSpecMd(a) - isSpecMd(b)).map((path) => ({ path, content: readFileSync(join(root, path), 'utf8') }));
   const { rules, dups } = collectRules(specs, cfg);
   const byKey = new Map(rules.map((r) => [r.key, r]));
-  const written = findRefs(root, codeFiles, rules, cfg);
-  // A requirement a change once named may since have been renamed or removed: only link live ones.
-  const linked = openspecLinks(root, all, new Set(codeFiles), cfg).filter((x) => byKey.has(x.key) && !written.some((w) => w.key === x.key && w.file === x.file));
+  // `FR-001` written in code means the one feature that defines it; if several do, it is ambiguous and not counted.
+  const scoped = new Map<string, string[]>();
+  for (const r of rules) if (r.key !== canonical(r.id) && r.key !== r.id) scoped.set(canonical(r.id), [...(scoped.get(canonical(r.id)) ?? []), r.key]);
+  const written = findRefs(root, codeFiles, rules, cfg).flatMap((x) => {
+    if (byKey.has(x.key)) return [x];
+    const keys = scoped.get(x.key);
+    return !keys ? [x] : keys.length === 1 ? [{ ...x, key: keys[0] }] : [];
+  });
+  // A requirement a folder once named may since have been renamed or removed: only link live ones.
+  const seen = new Set(written.map((w) => JSON.stringify([w.key, w.file])));
+  const linked = folderLinks(root, all, new Set(codeFiles), cfg).filter((x) => byKey.has(x.key) && !seen.has(JSON.stringify([x.key, x.file])));
   const refs = [...written, ...linked];
+  const refIndex = new Map<string, Ref[]>();
+  for (const r of refs) refIndex.set(r.key, [...(refIndex.get(r.key) ?? []), r]);
   const ignore = cfg.ignore ? new RegExp(cfg.ignore) : null;
   const findings: Finding[] = [];
-  const refsOf = (key: string) => refs.filter((r) => r.key === key);
+  const refsOf = (key: string) => refIndex.get(key) ?? [];
 
   for (const d of dups) {
     const first = byKey.get(d.key)!;
@@ -215,9 +232,10 @@ export function check(root: string, cfg: Config, baseRef?: string): Result {
 
     // Rule text at the base, to see which rules were reworded.
     const tracked = new Set(all);
+    const current = new Map(specs.map((s) => [s.path, s]));
     const before = specFiles.flatMap((path) => {
-      // A spec git doesn't track can't have changed in this diff: compare against itself.
-      if (!tracked.has(path)) return specs.filter((s) => s.path === path);
+      // A spec the diff does not touch (or git does not track) is the same at the base: skip the `git show`.
+      if (!tracked.has(path) || !changed.has(path)) return [current.get(path)!];
       try { return [{ path, content: git(root, ['show', `${base}:${path}`]) }]; } catch { return []; }
     });
     const oldRules = new Map(collectRules(before, cfg).rules.map((r) => [r.key, r]));
