@@ -1,0 +1,20 @@
+{
+  "name": "spec-drift",
+  "version": "0.1.0",
+  "description": "Catch drift between your specs and your code. Finds rules with no code, no tests, and PRs that change one without the other.",
+  "keywords": ["spec", "specification", "drift", "requirements", "traceability", "spec-driven-development", "openspec", "spec-kit", "ci", "ai-agents"],
+  "license": "MIT",
+  "type": "module",
+  "bin": { "spec-drift": "dist/src/cli.js" },
+  "files": ["dist/src"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test dist/test/spec-drift.test.js",
+    "prepublishOnly": "npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2"
+  }
+}

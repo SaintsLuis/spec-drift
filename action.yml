@@ -1,0 +1,40 @@
+name: spec-drift
+description: Comment on pull requests when specs and code drift apart.
+branding: { icon: git-pull-request, color: orange }
+
+inputs:
+  base:
+    description: Git ref to diff against.
+    default: ${{ github.event.pull_request.base.sha }}
+  comment:
+    description: Post (or update) a pull request comment with the report.
+    default: 'true'
+  version:
+    description: spec-drift version from npm.
+    default: latest
+  github-token:
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set +e
+        npx --yes "spec-drift@$VERSION" --base "$BASE" --format markdown > "$RUNNER_TEMP/spec-drift.md"
+        echo "SPEC_DRIFT_EXIT=$?" >> "$GITHUB_ENV"
+        cat "$RUNNER_TEMP/spec-drift.md" >> "$GITHUB_STEP_SUMMARY"
+    - if: inputs.comment == 'true' && github.event.pull_request
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ github.event.pull_request.number }}
+      run: |
+        # Update the previous spec-drift comment instead of stacking new ones.
+        gh pr comment "$PR" --edit-last --body-file "$RUNNER_TEMP/spec-drift.md" 2>/dev/null \
+          || gh pr comment "$PR" --body-file "$RUNNER_TEMP/spec-drift.md"
+    - shell: bash
+      run: exit "${SPEC_DRIFT_EXIT:-2}"
