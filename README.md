@@ -113,6 +113,30 @@ jobs:
 
 It posts a report on the PR (and updates it on each push) and fails the job on any `failOn` finding. Any other CI works too: `npx @saintsluis/spec-drift --base origin/main --format markdown`.
 
+## Use it with coding agents
+
+Agents write most spec-driven code now. They also leave the spec behind. spec-drift can stop that before the pull request exists.
+
+**MCP server.** Gives the agent two tools. `check_drift` reports drift in the current changes, and `get_rule` answers "what does BR-02 say, and which files implement it?".
+
+```sh
+claude mcp add spec-drift -- npx -y @saintsluis/spec-drift mcp      # Claude Code
+```
+
+```json
+{ "mcpServers": { "spec-drift": { "command": "npx", "args": ["-y", "@saintsluis/spec-drift", "mcp"] } } }
+```
+
+The JSON goes in `.cursor/mcp.json` for Cursor. VS Code uses `.vscode/mcp.json`, with `servers` in place of `mcpServers`.
+
+**Claude Code hook.** It won't let the agent finish with drift. If the agent's changes reword a rule without its code (or the reverse), the report goes back to the agent and it keeps working. Coverage gaps that were already there never block. Add this to `.claude/settings.json`:
+
+```json
+{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "npx -y @saintsluis/spec-drift hook" }] }] } }
+```
+
+**Any other agent.** Add one line to `AGENTS.md`: *Before finishing, run `npx @saintsluis/spec-drift --base main` and fix any drift it reports.*
+
 ## Specs in Google Docs
 
 Your rules don't have to live in the repo. List the docs under `pull` in `spec-drift.json`:
@@ -167,6 +191,8 @@ Optional `spec-drift.json` at the repo root:
 ```text
 spec-drift [--base <ref>] [--format text|markdown|json] [--config <file>] [--cwd <dir>]
 spec-drift pull     # copy the Google Docs listed under "pull" into the repo
+spec-drift mcp      # MCP server for coding agents
+spec-drift hook     # Claude Code Stop hook
 ```
 
 Exit codes: `0` ok · `1` findings in a `failOn` category · `2` error. Uncommitted changes count, so you can run it locally before pushing.
@@ -176,6 +202,7 @@ Exit codes: `0` ok · `1` findings in a `failOn` category · `2` error. Uncommit
 - [ ] AI check (bring your own key): "does this function actually do what BR-38 says?"
 - [x] Link OpenSpec requirements to code without manual tags
 - [x] The same for Spec Kit
+- [x] MCP server and Claude Code hook for coding agents
 - [ ] `pull` from Notion and Confluence
 - [ ] Function-level ownership instead of the 30-line window
 

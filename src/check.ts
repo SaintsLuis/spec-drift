@@ -270,3 +270,11 @@ export function check(root: string, cfg: Config, baseRef?: string): Result {
 
   return { rules, refs, findings, base, failed: findings.some((f) => cfg.failOn.includes(f.category)) };
 }
+
+/** The branch work usually merges into, for callers (agents, hooks) that do not pass a base. */
+export function defaultBase(root: string): string | undefined {
+  for (const ref of ['origin/HEAD', 'origin/main', 'origin/master', 'main', 'master']) {
+    try { git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]); return ref; } catch { /* try the next */ }
+  }
+  return undefined;
+}

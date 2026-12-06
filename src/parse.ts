@@ -95,7 +95,7 @@ export function parseRules(file: string, content: string, idPattern: string): Ru
     let id: string | undefined, key: string | undefined, text: string | undefined, heading = false;
     let m: RegExpExecArray | null;
     if ((m = tableRe.exec(line))) {
-      id = m[1]; text = m[2];
+      id = m[1]; text = m[2].replace(/\s*\|\s*$/, '');
     } else if ((m = listRe.exec(line))) {
       id = m[1]; text = m[2];
       // Wrapped list items: keep indented continuation lines that aren't new items.

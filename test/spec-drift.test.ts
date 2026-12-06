@@ -168,3 +168,16 @@ test('Spec Kit: FR ids are scoped per feature, linked through tasks.md, checklis
   assert.ok(res.refs.some((x) => x.key === '001-login/FR-2' && x.file === 'src/audit.ts')); // unambiguous written id resolves to its feature
   assert.ok(!res.refs.some((x) => x.file === 'src/audit.ts' && x.key.endsWith('FR-1')));
 });
+
+test('mcp: an agent can check drift and look up a rule over stdio', () => {
+  const r = repo({ 'docs/rules.md': SPEC, 'src/orders.ts': CODE, 'src/orders.spec.ts': "it('BR-01 BR-02', () => {})" });
+  r.write({ 'docs/rules.md': SPEC.replace('must pay before', 'must pay in full before') });
+  const call = (id: number, name: string, args: object) => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } });
+  const input = [JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }), call(2, 'check_drift', { base: 'HEAD' }), call(3, 'get_rule', { id: 'BR-1' })].join('\n') + '\n';
+  const cli = join(import.meta.dirname, '../src/cli.js');
+  const out = execFileSync(process.execPath, [cli, 'mcp'], { cwd: r.dir, input, encoding: 'utf8' }).trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(out[0].result.serverInfo.name, 'spec-drift');
+  assert.match(out[1].result.content[0].text, /BR-01 was reworded/);
+  assert.equal(out[2].result.content[0].text.split('\n')[1], 'Customers must pay in full before an order ships'); // no trailing table pipe
+  assert.match(out[2].result.content[0].text, /Code: src\/orders\.ts:1\nTests: src\/orders\.spec\.ts:1/);
+});
