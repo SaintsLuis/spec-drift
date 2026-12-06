@@ -24,7 +24,7 @@ runs:
         VERSION: ${{ inputs.version }}
       run: |
         set +e
-        npx --yes "spec-drift@$VERSION" --base "$BASE" --format markdown > "$RUNNER_TEMP/spec-drift.md"
+        npx --yes "@saintsluis/spec-drift@$VERSION" --base "$BASE" --format markdown > "$RUNNER_TEMP/spec-drift.md"
         echo "SPEC_DRIFT_EXIT=$?" >> "$GITHUB_ENV"
         cat "$RUNNER_TEMP/spec-drift.md" >> "$GITHUB_STEP_SUMMARY"
     - if: inputs.comment == 'true' && github.event.pull_request

@@ -1,9 +1,12 @@
 {
-  "name": "spec-drift",
+  "name": "@saintsluis/spec-drift",
   "version": "0.1.0",
   "description": "Catch drift between your specs and your code. Finds rules with no code, no tests, and PRs that change one without the other.",
   "keywords": ["spec", "specification", "drift", "requirements", "traceability", "spec-driven-development", "openspec", "spec-kit", "ci", "ai-agents"],
   "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/SaintsLuis/spec-drift.git" },
+  "homepage": "https://github.com/SaintsLuis/spec-drift",
+  "publishConfig": { "access": "public" },
   "type": "module",
   "bin": { "spec-drift": "dist/src/cli.js" },
   "files": ["dist/src"],

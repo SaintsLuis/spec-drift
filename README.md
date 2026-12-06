@@ -7,7 +7,7 @@
 A small online shop. Its spec says orders over $50 ship free, returns are accepted for 30 days, and so on. Then a pull request changes the spec to "$75" without touching the code, shortens the return window in code to 14 days without touching the spec, and references a rule nobody wrote:
 
 ```text
-$ npx spec-drift --base main
+$ npx @saintsluis/spec-drift --base main
 
 spec-drift: 5 rules · 80% with code · 60% with tests · diff vs 2ebb4cc2
 
@@ -85,7 +85,7 @@ jobs:
       - uses: SaintsLuis/spec-drift@v0
 ```
 
-It posts a report on the PR (and updates it on each push) and fails the job on any `failOn` finding. Any other CI works too: `npx spec-drift --base origin/main --format markdown`.
+It posts a report on the PR (and updates it on each push) and fails the job on any `failOn` finding. Any other CI works too: `npx @saintsluis/spec-drift --base origin/main --format markdown`.
 
 ## Config
 
