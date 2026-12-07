@@ -33,6 +33,8 @@ spec-drift: 5 rules · 80% with code · 60% with tests · diff vs 2ebb4cc2
 
 Run it yourself: `npm run build && bash examples/demo.sh` (the shop lives in [`examples/shop`](examples/shop)).
 
+The [Python shop](examples/python-shop) shows the same rule references in Python modules and unittest tests.
+
 ## Why
 
 Spec-driven development is everywhere now: you (or your AI agent) write the spec, then the code. Tools like OpenSpec and Spec Kit are great at the *before*. Nothing checks the *after*. Specs get edited and the code stays put. Code gets "fixed" and the spec still describes the old behavior. Six months later the spec is fiction.
