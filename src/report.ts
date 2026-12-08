@@ -56,3 +56,31 @@ export function json(r: Result): string {
   const counts = Object.fromEntries(CATEGORIES.map((c) => [c, r.findings.filter((f) => f.category === c).length]));
   return JSON.stringify({ ...stats(r), base: r.base, failed: r.failed, counts, findings: r.findings, rules: r.rules.map(({ hash, text, ...rest }) => rest) }, null, 2);
 }
+
+export function sarif(r: Result, cfg: Config): string {
+  return JSON.stringify({
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    version: '2.1.0',
+    runs: [{
+      tool: {
+        driver: {
+          name: 'spec-drift',
+          rules: CATEGORIES.map((id) => ({ id, shortDescription: { text: TITLES[id] } })),
+        },
+      },
+      results: r.findings.map((f) => ({
+        ruleId: f.category,
+        level: cfg.failOn.includes(f.category) ? 'error' : 'warning',
+        message: { text: f.message },
+        ...(f.file ? {
+          locations: [{
+            physicalLocation: {
+              artifactLocation: { uri: f.file.split('/').map(encodeURIComponent).join('/') },
+              ...(f.line ? { region: { startLine: f.line } } : {}),
+            },
+          }],
+        } : {}),
+      })),
+    }],
+  }, null, 2);
+}

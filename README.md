@@ -50,6 +50,8 @@ Spec-driven development is everywhere now: you (or your AI agent) write the spec
 | `unimplemented` | A rule no code references | |
 | `untested` | A rule with code but no test that references it | |
 
+To upload findings to GitHub code scanning, save the report with `spec-drift --format sarif > spec-drift.sarif` and pass the file to `github/codeql-action/upload-sarif`. Categories in `failOn` appear as errors. The command still exits nonzero when those findings are present.
+
 ## How rules and references are found
 
 **Rules** are ids at the *start* of a table row, list item or heading in your spec files:
@@ -190,7 +192,7 @@ Optional `spec-drift.json` at the repo root:
 ## CLI
 
 ```text
-spec-drift [--base <ref>] [--format text|markdown|json] [--config <file>] [--cwd <dir>]
+spec-drift [--base <ref>] [--format text|markdown|json|sarif] [--config <file>] [--cwd <dir>]
 spec-drift pull     # copy the Google Docs listed under "pull" into the repo
 spec-drift mcp      # MCP server for coding agents
 spec-drift hook     # Claude Code Stop hook
