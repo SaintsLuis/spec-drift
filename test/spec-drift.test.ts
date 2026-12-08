@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { check, DEFAULT_CONFIG } from '../src/check.js';
+import { sarif } from '../src/report.js';
 import { globToRegExp, parseRules } from '../src/parse.js';
 import { docId, unescape } from '../src/pull.js';
 
@@ -180,4 +181,27 @@ test('mcp: an agent can check drift and look up a rule over stdio', () => {
   assert.match(out[1].result.content[0].text, /BR-01 was reworded/);
   assert.equal(out[2].result.content[0].text.split('\n')[1], 'Customers must pay in full before an order ships'); // no trailing table pipe
   assert.match(out[2].result.content[0].text, /Code: src\/orders\.ts:1\nTests: src\/orders\.spec\.ts:1/);
+});
+
+test('SARIF locates shop findings and follows the configured severity', () => {
+  const { dir } = repo({
+    'docs/checkout rules.md': '- BR-01: Orders over $50 ship free\n',
+    'src/checkout.ts': '// BR-02: an undefined shipping rule\n',
+  });
+  const result = check(dir, DEFAULT_CONFIG);
+  const report = JSON.parse(sarif(result, DEFAULT_CONFIG));
+  assert.equal(report.version, '2.1.0');
+  assert.equal(report.runs.length, 1);
+  const [run] = report.runs;
+  assert.equal(run.tool.driver.name, 'spec-drift');
+  const orphan = run.results.find((finding: { ruleId: string }) => finding.ruleId === 'orphan');
+  const missing = run.results.find((finding: { ruleId: string }) => finding.ruleId === 'unimplemented');
+  assert.ok(run.tool.driver.rules.some((rule: { id: string }) => rule.id === orphan.ruleId));
+  assert.equal(orphan.level, 'error');
+  assert.equal(missing.level, 'warning');
+  assert.deepEqual(orphan.locations[0].physicalLocation, {
+    artifactLocation: { uri: 'src/checkout.ts' },
+    region: { startLine: 1 },
+  });
+  assert.equal(missing.locations[0].physicalLocation.artifactLocation.uri, 'docs/checkout%20rules.md');
 });

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { check, defaultBase, loadConfig } from './check.js';
 import { serve } from './mcp.js';
 import { pull } from './pull.js';
-import { json, markdown, text } from './report.js';
+import { json, markdown, sarif, text } from './report.js';
 
 const HELP = `spec-drift — catch drift between your specs and your code
 
@@ -15,7 +15,7 @@ Usage: spec-drift [options]
        spec-drift hook             Claude Code Stop hook: send the agent back if its changes drifted
 
   -b, --base <ref>      Also check drift against a git ref (e.g. origin/main)
-  -f, --format <fmt>    text (default) | markdown | json
+  -f, --format <fmt>    text (default) | markdown | json | sarif
   -c, --config <file>   Config file (default: ./spec-drift.json)
   -C, --cwd <dir>       Repository root (default: current directory)
   -h, --help            Show this help
@@ -58,7 +58,7 @@ try {
   } else if (positionals.length) throw new Error(`unknown command: ${positionals[0]}`);
   else {
     const result = check(root, cfg, values.base);
-    const render = { text: () => text(result, cfg), markdown: () => markdown(result, cfg), json: () => json(result) }[values.format!];
+    const render = { text: () => text(result, cfg), markdown: () => markdown(result, cfg), json: () => json(result), sarif: () => sarif(result, cfg) }[values.format!];
     if (!render) throw new Error(`unknown format: ${values.format}`);
     console.log(render());
     process.exit(result.failed ? 1 : 0);
